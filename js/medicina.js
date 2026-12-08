@@ -658,12 +658,12 @@
     }
 
     var vistas = [
-        { id: "frente", nome: "Frente", theta: 0, phi: 75, raio: 105 },
-        { id: "direita", nome: "Direita", theta: -90, phi: 75, raio: 105 },
-        { id: "atras", nome: "Atrás", theta: 180, phi: 78, raio: 110 },
-        { id: "esquerda", nome: "Esquerda", theta: 90, phi: 75, raio: 105 },
-        { id: "cima", nome: "De cima", theta: 180, phi: 1, raio: 115 },
-        { id: "baixo", nome: "De baixo", theta: 0, phi: 179, raio: 120 }
+        { id: "frente", nome: "Frente", theta: 0, phi: 75, zoom: 1 },
+        { id: "direita", nome: "Direita", theta: -90, phi: 75, zoom: 1 },
+        { id: "atras", nome: "Atrás", theta: 180, phi: 78, zoom: 1.05 },
+        { id: "esquerda", nome: "Esquerda", theta: 90, phi: 75, zoom: 1 },
+        { id: "cima", nome: "De cima", theta: 180, phi: 1, zoom: 1.1 },
+        { id: "baixo", nome: "De baixo", theta: 0, phi: 179, zoom: 1.15 }
     ];
 
     var orgaos = [
@@ -707,7 +707,13 @@
         {
             id: "rim", nome: "Rim", peso: "0,9 MB",
             titulo: "Corte frontal: córtex, medula e vasos",
+            foco: 0.14,
+            corte: {
+                normal: { x: 0, y: 0, z: -1 },
+                aviso: "Corte frontal no meio, no estilo das peças do atlas. Toque um número."
+            },
             casca: function (chave) { return /capsule|outer_cortex|renal_column/.test(chave); },
+            colada: /^kidney_capsule/,
             frente: "Este é o rim direito, em forma de feijão. A borda côncava, o hilo, olha para a linha média e um pouco para a frente.",
             direita: "Pelo lado direito do paciente se vê a borda lateral, convexa. O rim direito costuma ficar um pouco mais baixo que o esquerdo, por causa do fígado.",
             atras: "Por trás, o rim se apoia nos músculos da parede posterior do abdome, junto das últimas costelas. É por isso que se percute o rim pelas costas.",
@@ -741,8 +747,16 @@
         {
             id: "joelho", nome: "Joelho", peso: "0,2 MB",
             titulo: "Ossos, cartilagem e menisco",
+            foco: 0.3,
+            /* A tíbia desce desviada do fêmur: só um plano frontal perto de z = -0,006 corta as duas diáfises. */
+            corte: {
+                normal: { x: 0, y: 0, z: -1 },
+                centro: [-0.14, -0.4, -0.006],
+                alcance: 0.1,
+                aviso: "Corte frontal pelo meio do joelho, como na ressonância coronal: côndilos, meniscos e platô da tíbia. A patela fica na metade da frente, que sai."
+            },
             casca: function (chave) { return /^femur|^tibia|^fibula|^patella_R$/.test(chave); },
-            frente: "Este é o membro inferior direito, com fêmur, patela, tíbia e fíbula inteiros. A patela desliza na face patelar do fêmur.",
+            frente: "Este é o membro inferior direito, com fêmur, patela, tíbia e fíbula inteiros. A câmera começa no joelho: afaste com a roda do mouse ou com dois dedos para ver os ossos todos. A patela desliza na face patelar do fêmur.",
             direita: "Pelo lado direito do paciente, a face lateral. A fíbula aparece deste lado, presa à tíbia, sem tocar o fêmur.",
             atras: "Por trás, a fossa intercondilar, entre os côndilos. É nela que se prendem os ligamentos cruzados. O modelo marca essas inserções.",
             esquerda: "Pelo lado esquerdo, a face medial. O côndilo medial do fêmur é maior e desce mais que o lateral.",
@@ -826,6 +840,7 @@
         var kicker = document.querySelector("[data-3d-kicker]");
         var status = document.querySelector("[data-3d-status]");
         var hover = document.querySelector("[data-3d-hover]");
+        var aviso = document.querySelector("[data-3d-loading]");
         var btnSpin = document.querySelector("[data-3d-spin]");
         var btnXray = document.querySelector("[data-3d-xray]");
         var btnInside = document.querySelector("[data-3d-inside]");
@@ -872,6 +887,7 @@
         var aoMeio = false;
         var orgaoMeio = false;
         var normalFixo = null;
+        var eixosPeca = {};
         var camadaAtual = 2;
         var camadasCorte = [0.3, 0.4, 0.5, 0.6, 0.7];
         var girando = false;
@@ -908,15 +924,30 @@
             return metros(c[0] + pulso * 0.00001) + " " + metros(c[1]) + " " + metros(c[2]);
         }
 
-        function olhar(id) {
-            var item = vistas.filter(function (v) { return v.id === id; })[0];
+        /* Rim e joelho vêm com ureter e perna inteira: o quadro mira só o órgão.
+           Em tela em pé o campo de visão não alarga, então a câmera recua. */
+        function tamanhoOrgao() {
+            return atual.foco || dados.caixa[3];
+        }
+
+        function tamanhoFoco() {
+            var tela = viewer.clientWidth ? Math.max(1, viewer.clientHeight / viewer.clientWidth) : 1;
+            return tamanhoOrgao() * tela;
+        }
+
+        function marcarVista(id) {
             views.querySelectorAll("button").forEach(function (button) {
                 button.setAttribute("aria-pressed", button.getAttribute("data-vista") === id ? "true" : "false");
             });
-            viewer.cameraTarget = centro();
-            viewer.cameraOrbit = (item.theta + pulso * 0.01) + "deg " + item.phi + "deg " + item.raio + "%";
-            viewer.fieldOfView = "auto";
             copy.textContent = atual[id];
+        }
+
+        function olhar(id) {
+            var item = vistas.filter(function (v) { return v.id === id; })[0];
+            marcarVista(id);
+            viewer.cameraTarget = centro();
+            viewer.cameraOrbit = (item.theta + pulso * 0.01) + "deg " + item.phi + "deg " + metros(tamanhoFoco() * 2.4 * item.zoom);
+            viewer.fieldOfView = "auto";
         }
 
         function eCasca(parte) {
@@ -991,7 +1022,21 @@
         }
 
         function alcanceCorte() {
-            return dados.caixa[3] * 0.58;
+            return tamanhoOrgao() * 0.58;
+        }
+
+        function centroDoMeio() {
+            return (atual.corte && atual.corte.centro) || dados.caixa;
+        }
+
+        function alcanceDoMeio() {
+            return (atual.corte && atual.corte.alcance) || alcanceCorte();
+        }
+
+        /* A câmera fica do lado da metade que sai, de frente para a face cortada. */
+        function thetaDoCorte() {
+            var n = normalFixo || (atual.corte ? atual.corte.normal : { x: 1, y: 0, z: 0 });
+            return Math.atan2(-n.x, -n.z);
         }
 
         function profundidadeNoPonto(ponto, normal) {
@@ -1014,6 +1059,17 @@
             });
         }
 
+        /* Uma película colada sobre outra (cápsula a 0,04 mm do córtex, com malhas diferentes) disputa
+           o mesmo pixel e o corte aparece listrado. Com corte, ela recua na profundidade e o córtex vence.
+           Os triângulos da cápsula têm faces viradas para os dois lados, então descartar uma face não serve. */
+        function recuarPelicula(mat, nome, corte) {
+            var recua = !!(corte && atual && atual.colada && atual.colada.test(nome));
+            if (mat.polygonOffset === recua) return;
+            mat.polygonOffset = recua;
+            mat.polygonOffsetFactor = recua ? 2 : 0;
+            mat.polygonOffsetUnits = recua ? 64 : 0;
+        }
+
         function garantirCorte() {
             if ((!porDentro && !aoMeio) || !garantirVetores()) return;
             var gl = rendererWebGL();
@@ -1021,10 +1077,12 @@
             cadaMaterial(function (mat, mesh, nome) {
                 if (aoMeio && nome !== selecionado) {
                     if (mat.clippingPlanes) mat.clippingPlanes = null;
+                    recuarPelicula(mat, nome, false);
                     return;
                 }
                 if (mat.userData.ladoOriginal == null) mat.userData.ladoOriginal = mat.side;
                 if (mat.side !== 2) mat.side = 2;
+                recuarPelicula(mat, nome, true);
                 if (mat.clippingPlanes !== planoLista) {
                     mat.clippingPlanes = planoLista;
                     mat.clipShadows = true;
@@ -1034,8 +1092,9 @@
         }
 
         function limparCorte() {
-            cadaMaterial(function (mat, mesh) {
+            cadaMaterial(function (mat, mesh, nome) {
                 if (mat.clippingPlanes) mat.clippingPlanes = null;
+                recuarPelicula(mat, nome, false);
                 if (mat.userData && mat.userData.ladoOriginal != null) mat.side = mat.userData.ladoOriginal;
                 if (mat.userData && mat.userData.depthOriginal != null) mat.depthWrite = mat.userData.depthOriginal;
                 mesh.visible = true;
@@ -1057,10 +1116,13 @@
             }
             var normal = (orgaoMeio || aoMeio) && normalFixo ? normalFixo : normalLocal(theta, phi);
             var peca = aoMeio && selecionado ? partes[selecionado] : null;
-            var origem = peca ? peca.centro : dados.caixa;
-            var alcance = peca
-                ? Math.max(origem[3] * 0.5, dados.caixa[3] * 0.012)
-                : alcanceCorte();
+            var eixo = peca ? eixosPeca[selecionado] : null;
+            var origem = eixo ? eixo.centro : peca ? peca.centro : orgaoMeio ? centroDoMeio() : dados.caixa;
+            var alcance = eixo
+                ? eixo.alcance
+                : peca
+                    ? Math.max(peca.centro[3] * 0.5, dados.caixa[3] * 0.012)
+                    : orgaoMeio ? alcanceDoMeio() : alcanceCorte();
             var desloc = alcance * (2 * profundidade - 1);
             pai.updateWorldMatrix(true, false);
             vetorA.set(origem[0] + normal.x * desloc, origem[1] + normal.y * desloc, origem[2] + normal.z * desloc);
@@ -1127,9 +1189,13 @@
                 : interna
                     ? Math.min(Math.max(c[3] * 6, caixa[3] * 0.42), caixa[3] * 0.78)
                     : Math.min(Math.max(c[3] * 3.2, caixa[3] * 0.3), caixa[3] * 1.4);
+            if (aoMeio) {
+                congelarVertical();
+                rotuloDoCorte();
+            }
             var orbita = viewer.getCameraOrbit();
-            var theta = aoMeio ? -Math.PI / 2 : orbita.theta;
-            var phi = aoMeio ? Math.PI / 2 : orbita.phi;
+            var theta = aoMeio ? thetaDoCorte() : orbita.theta;
+            var phi = aoMeio ? Math.acos(Math.max(-1, Math.min(1, -normalFixo.y))) : orbita.phi;
             var dx = c[0] - caixa[0];
             var dy = c[1] - caixa[1];
             var dz = c[2] - caixa[2];
@@ -1154,7 +1220,7 @@
             ajustarLuz();
             if (aoMeio) {
                 aplicarCorte(eixoCorte === "olhar" ? theta : null, eixoCorte === "olhar" ? phi : null);
-                if (status) status.textContent = parte.nome + " aberta na vertical. Gire para ver o interior.";
+                if (status) status.textContent = parte.nome + ": peça aberta ao meio, de ponta a ponta. Gire para ver o interior.";
                 atualizarMarcadores();
                 return;
             }
@@ -1189,13 +1255,107 @@
         }
 
         function congelarCorteOrgao() {
-            /* Rim: corte frontal como no atlas UNEB. Demais órgãos: sagital. */
-            if (atual && atual.id === "rim") normalFixo = { x: 0, y: 0, z: 1 };
-            else normalFixo = { x: 1, y: 0, z: 0 };
+            /* Rim e joelho: corte frontal, como no atlas UNEB e na ressonância coronal. Demais órgãos: sagital. */
+            var n = atual && atual.corte ? atual.corte.normal : { x: 1, y: 0, z: 0 };
+            normalFixo = { x: n.x, y: n.y, z: n.z };
         }
 
         function congelarVertical() {
             congelarCorteOrgao();
+            var eixo = selecionado ? eixoDaPeca(selecionado, normalFixo) : null;
+            if (eixo) normalFixo = { x: eixo.normal.x, y: eixo.normal.y, z: eixo.normal.z };
+        }
+
+        function autovetor(m, fora) {
+            var v = [0.58, 0.57, 0.59];
+            for (var passo = 0; passo < 48; passo++) {
+                var w = [
+                    m[0][0] * v[0] + m[0][1] * v[1] + m[0][2] * v[2],
+                    m[1][0] * v[0] + m[1][1] * v[1] + m[1][2] * v[2],
+                    m[2][0] * v[0] + m[2][1] * v[1] + m[2][2] * v[2]
+                ];
+                if (fora) {
+                    var d = w[0] * fora[0] + w[1] * fora[1] + w[2] * fora[2];
+                    w = [w[0] - d * fora[0], w[1] - d * fora[1], w[2] - d * fora[2]];
+                }
+                var t = Math.sqrt(w[0] * w[0] + w[1] * w[1] + w[2] * w[2]);
+                if (!t) return null;
+                v = [w[0] / t, w[1] / t, w[2] / t];
+            }
+            return v;
+        }
+
+        function variancia(m, v) {
+            var s = 0;
+            for (var i = 0; i < 3; i++) {
+                for (var j = 0; j < 3; j++) s += v[i] * m[i][j] * v[j];
+            }
+            return s;
+        }
+
+        /* Osso, vaso e ureter quase nunca ficam alinhados aos eixos do modelo (a perna desce
+           inclinada), e um plano pelo centro da caixa só lasca a ponta. O plano passa pelo
+           eixo comprido da própria peça, o mais perto possível da direção do órgão. */
+        function eixoDaPeca(chave, base) {
+            if (eixosPeca[chave] !== undefined) return eixosPeca[chave];
+            eixosPeca[chave] = null;
+            var lista = malhas[chave];
+            var malha = primeiraMalha();
+            var pai = malha && malha.parent;
+            if (!lista || !lista.length || !pai || !base || !garantirVetores()) return null;
+            var p = vetorA.clone();
+            if (!p.fromBufferAttribute || !p.applyMatrix4) return null;
+            var pontos = [];
+            pai.updateWorldMatrix(true, false);
+            lista.forEach(function (mesh) {
+                var pos = mesh.geometry && mesh.geometry.attributes && mesh.geometry.attributes.position;
+                if (!pos) return;
+                mesh.updateWorldMatrix(true, false);
+                var passo = Math.max(1, Math.ceil(pos.count / 3000));
+                for (var i = 0; i < pos.count; i += passo) {
+                    p.fromBufferAttribute(pos, i).applyMatrix4(mesh.matrixWorld);
+                    pai.worldToLocal(p);
+                    pontos.push(p.x, p.y, p.z);
+                }
+            });
+            var total = pontos.length / 3;
+            if (total < 12) return null;
+            var c = [0, 0, 0];
+            var k;
+            for (k = 0; k < pontos.length; k += 3) {
+                c[0] += pontos[k];
+                c[1] += pontos[k + 1];
+                c[2] += pontos[k + 2];
+            }
+            c = [c[0] / total, c[1] / total, c[2] / total];
+            var m = [[0, 0, 0], [0, 0, 0], [0, 0, 0]];
+            for (k = 0; k < pontos.length; k += 3) {
+                var d = [pontos[k] - c[0], pontos[k + 1] - c[1], pontos[k + 2] - c[2]];
+                for (var i = 0; i < 3; i++) {
+                    for (var j = 0; j < 3; j++) m[i][j] += d[i] * d[j] / total;
+                }
+            }
+            var a = autovetor(m, null);
+            var b = a && autovetor(m, a);
+            if (!b || variancia(m, a) < variancia(m, b) * 4) return null;
+            function perpendicular(v) {
+                var s = v.x * a[0] + v.y * a[1] + v.z * a[2];
+                return [v.x - s * a[0], v.y - s * a[1], v.z - s * a[2]];
+            }
+            var n = perpendicular(base);
+            var tam = Math.sqrt(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]);
+            if (tam < 0.35) {
+                n = perpendicular({ x: -base.z, y: 0, z: base.x });
+                tam = Math.sqrt(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]);
+            }
+            if (!tam) return null;
+            n = [n[0] / tam, n[1] / tam, n[2] / tam];
+            var meia = 0;
+            for (k = 0; k < pontos.length; k += 3) {
+                meia = Math.max(meia, Math.abs((pontos[k] - c[0]) * n[0] + (pontos[k + 1] - c[1]) * n[1] + (pontos[k + 2] - c[2]) * n[2]));
+            }
+            eixosPeca[chave] = { centro: c, normal: { x: n[0], y: n[1], z: n[2] }, alcance: meia };
+            return eixosPeca[chave];
         }
 
         function marcarCamada() {
@@ -1214,17 +1374,15 @@
         }
 
         function enquadrarOrgao() {
-            var caixa = dados.caixa;
+            var centro = centroDoMeio();
             congelarCorteOrgao();
-            var empurra = caixa[3] * 0.03;
+            var empurra = tamanhoOrgao() * 0.03;
             pulso = 1 - pulso;
             viewer.cameraTarget =
-                metros(caixa[0] + normalFixo.x * empurra + pulso * 0.00001) + " " +
-                metros(caixa[1] + normalFixo.y * empurra) + " " +
-                metros(caixa[2] + normalFixo.z * empurra);
-            /* Olha de frente para a face do corte (UNEB: corte frontal do rim). */
-            viewer.cameraOrbit = (atual && atual.id === "rim" ? "0deg 90deg " : "-90deg 90deg ") +
-                metros(caixa[3] * 2.35);
+                metros(centro[0] + normalFixo.x * empurra + pulso * 0.00001) + " " +
+                metros(centro[1] + normalFixo.y * empurra) + " " +
+                metros(centro[2] + normalFixo.z * empurra);
+            viewer.cameraOrbit = thetaDoCorte() + "rad 90deg " + metros(tamanhoFoco() * 2.35);
             ajustarLuz();
         }
 
@@ -1283,6 +1441,7 @@
                             mat.clippingPlanes = null;
                             mat.side = mat.userData.ladoOriginal;
                         }
+                        recuarPelicula(mat, m.nome, cortar && !!planoLista);
                         mat.depthWrite = fantasma ? false : mat.userData.depthOriginal !== false;
                         if (mat.roughness != null && mat.userData.roughOriginal != null) {
                             mat.roughness = corteAberto && escolhido
@@ -1330,6 +1489,49 @@
                 marca.classList.toggle("is-on", chave === selecionado);
                 marca.setAttribute("aria-pressed", chave === selecionado ? "true" : "false");
             });
+            espalharMarcadores();
+        }
+
+        /* Número que cai sobre outro na tela some até a câmera chegar perto. */
+        var espalhando = false;
+        function espalharMarcadores() {
+            if (espalhando || !viewer.queryHotspot) return;
+            espalhando = true;
+            requestAnimationFrame(function () {
+                espalhando = false;
+                var itens = [];
+                var folga = 0;
+                viewer.querySelectorAll(".marca3d").forEach(function (marca) {
+                    if (marca.hidden) {
+                        marca.classList.remove("is-junto");
+                        return;
+                    }
+                    var chave = marca.getAttribute("data-marca");
+                    var ponto = viewer.queryHotspot("hotspot-" + chave);
+                    if (!ponto) return;
+                    var parte = partes[chave];
+                    folga = Math.max(folga, marca.offsetWidth * 0.9);
+                    itens.push({
+                        marca: marca,
+                        x: ponto.canvasPosition.x,
+                        y: ponto.canvasPosition.y,
+                        peso: (chave === selecionado ? 10 : 0) +
+                            (ponto.facingCamera ? 2 : 0) +
+                            (parte ? Math.min(parte.centro[3] / dados.caixa[3], 1) : 0)
+                    });
+                });
+                itens.sort(function (a, b) { return b.peso - a.peso; });
+                var mantidos = [];
+                itens.forEach(function (item) {
+                    var junto = mantidos.some(function (outro) {
+                        var dx = outro.x - item.x;
+                        var dy = outro.y - item.y;
+                        return dx * dx + dy * dy < folga * folga;
+                    });
+                    item.marca.classList.toggle("is-junto", junto);
+                    if (!junto) mantidos.push(item);
+                });
+            });
         }
 
         function criarMarcadores() {
@@ -1342,6 +1544,7 @@
                 botao.className = "marca3d";
                 botao.slot = "hotspot-" + p[0];
                 botao.setAttribute("data-marca", p[0]);
+                botao.setAttribute("data-visibility-attribute", "visible");
                 botao.setAttribute("data-position", p[4][0].toFixed(4) + "m " + p[4][1].toFixed(4) + "m " + p[4][2].toFixed(4) + "m");
                 if (eCasca(parte)) {
                     var dx = p[4][0] - dados.caixa[0];
@@ -1349,14 +1552,19 @@
                     var dz = p[4][2] - dados.caixa[2];
                     var dist = Math.sqrt(dx * dx + dy * dy + dz * dz) || 1;
                     botao.setAttribute("data-normal", (dx / dist).toFixed(3) + " " + (dy / dist).toFixed(3) + " " + (dz / dist).toFixed(3));
+                } else {
+                    /* Sem normal, o model-viewer usa "para cima" e apaga as peças internas quando a câmera olha de baixo. */
+                    botao.setAttribute("data-normal", "0 0 0");
                 }
                 botao.textContent = String(parte.numero);
-                botao.title = parte.numero + ". " + parte.nome;
                 botao.setAttribute("aria-label", parte.numero + ". " + parte.nome);
                 botao.addEventListener("click", function (event) {
                     event.preventDefault();
                     event.stopPropagation();
-                    if (quiz) return;
+                    if (quiz) {
+                        responder(p[0]);
+                        return;
+                    }
                     selecionar(p[0], true);
                 });
                 viewer.appendChild(botao);
@@ -1376,10 +1584,14 @@
             if (dicaCorte) {
                 dicaCorte.textContent = orgaoMeio
                     ? (atual && atual.id === "rim"
-                        ? "Corte frontal no meio, como nas peças do atlas. Córtex castanho, medula mais escura, vias em creme e artérias vermelhas. A camada 3 é o centro."
-                        : "Corte no meio. A camada 3 é o centro. Gire e toque um número.")
+                        ? "Córtex castanho, medula mais escura, vias em creme e artérias vermelhas. A camada 3 é o centro."
+                        : atual && atual.corte
+                            ? "A camada 3 é o centro. As outras andam da frente para trás."
+                            : "A camada 3 é o centro. As outras andam de um lado ao outro do órgão.")
                     : aoMeio
-                        ? "A peça está aberta no meio. Gire para ver o interior."
+                        ? (normalFixo && Math.abs(normalFixo.z) > Math.abs(normalFixo.x)
+                            ? "As camadas andam da frente para trás da peça. A 3 é o meio."
+                            : "As camadas andam de um lado ao outro da peça. A 3 é o meio.")
                         : "Olhar acompanha a câmera. Frente, lado e cima deixam a fatia parada.";
             }
         }
@@ -1420,9 +1632,9 @@
             aplicarCorte();
             atualizarMarcadores();
             if (status) {
-                status.textContent = atual && atual.id === "rim"
-                    ? "Corte frontal no meio, no estilo das peças do atlas. A camada 3 é o centro. Toque um número."
-                    : "Órgão aberto no meio. A camada 3 é o centro. Gire e toque um número.";
+                status.textContent = atual && atual.corte
+                    ? atual.corte.aviso
+                    : "Órgão aberto no meio. Gire e toque um número.";
             }
         }
 
@@ -1430,7 +1642,7 @@
             if (ligado && !selecionado) {
                 aoMeio = false;
                 alternar(btnMeio, false);
-                if (status) status.textContent = "Escolha uma estrutura na lista ou no modelo. Aí Ao meio corta essa peça pela metade.";
+                if (status) status.textContent = "Escolha uma estrutura na lista ou no modelo. Aí Peça ao meio corta essa peça pela metade.";
                 return;
             }
             aoMeio = !!ligado;
@@ -1590,6 +1802,7 @@
             materiais = [];
             porNome = {};
             malhas = {};
+            eixosPeca = {};
             var model = viewer.model;
             if (!model) return;
             model.materials.forEach(function (mat) {
@@ -1619,8 +1832,14 @@
                     nomePorMalha.set(obj, nome);
                 });
             }
-            if (btnXray) btnXray.disabled = !atual.casca;
             pintar();
+        }
+
+        function carregando(texto) {
+            viewer.classList.toggle("is-carregando", !!texto);
+            if (!aviso) return;
+            aviso.hidden = !texto;
+            if (texto) aviso.textContent = texto;
         }
 
         function escolher(orgao) {
@@ -1643,16 +1862,26 @@
             materiais = [];
             kicker.textContent = orgao.nome + " · " + dados.partes.length + " estruturas";
             title.textContent = orgao.titulo;
+            var novo = viewer.getAttribute("src") !== "assets/medicina/3d/" + orgao.id + ".glb" || !viewer.loaded;
             viewer.setAttribute("src", "assets/medicina/3d/" + orgao.id + ".glb");
             viewer.setAttribute("alt", "Modelo tridimensional de " + orgao.nome.toLowerCase() + ", reconstruído de um corpo real");
             viewer.minCameraOrbit = "auto 1deg " + metros(dados.caixa[3] * (porDentro ? 0.03 : 0.06));
+            viewer.maxCameraOrbit = "auto 179deg " + metros(dados.caixa[3] * 2.4 * 1.6);
+            if (btnXray) btnXray.hidden = !orgao.casca;
+            if (hover) hover.hidden = true;
             picker.querySelectorAll("button").forEach(function (button) {
-                button.setAttribute("aria-pressed", button.getAttribute("data-orgao") === orgao.id ? "true" : "false");
+                var ativo = button.getAttribute("data-orgao") === orgao.id;
+                button.setAttribute("aria-pressed", ativo ? "true" : "false");
+                if (ativo && picker.scrollWidth > picker.clientWidth) {
+                    picker.scrollTo({ left: button.offsetLeft - (picker.clientWidth - button.offsetWidth) / 2, behavior: "smooth" });
+                }
             });
             if (status) status.textContent = "Carregando " + orgao.nome.toLowerCase() + " (" + orgao.peso + ")…";
+            if (novo) carregando("Carregando " + orgao.nome.toLowerCase() + "…");
             mostrarParte(null);
             montarLista();
-            olhar("frente");
+            if (novo) marcarVista("frente");
+            else olhar("frente");
         }
 
         function pegar(event) {
@@ -1682,19 +1911,32 @@
 
         viewer.addEventListener("load", function () {
             prepararModelo();
-            if (status) status.textContent = "Arraste para girar. Por dentro abre a parede para marcar a valva tricúspide e o que está no fundo.";
+            carregando(null);
+            olhar("frente");
+            viewer.jumpCameraToGoal();
+            if (status) {
+                status.textContent = atual.casca
+                    ? "Arraste para girar e toque uma estrutura. Raio-x deixa a parede transparente e Por dentro corta a frente do órgão."
+                    : "Arraste para girar e toque uma estrutura. Por dentro corta a frente do órgão.";
+            }
             if (porDentro) aplicarCorte();
             if (pendente) {
                 selecionar(pendente, true);
                 pendente = null;
             }
+            espalharMarcadores();
         });
         viewer.addEventListener("error", function () {
+            carregando(null);
             if (status) status.textContent = "O modelo não carregou. Confira a conexão e escolha o órgão de novo.";
         });
         viewer.addEventListener("progress", function (event) {
             var valor = event.detail && event.detail.totalProgress;
-            if (status && valor < 1) status.textContent = "Carregando o modelo real… " + Math.round(valor * 100) + "%";
+            if (valor >= 1) return;
+            if (status) status.textContent = "Carregando o modelo real… " + Math.round(valor * 100) + "%";
+            if (viewer.classList.contains("is-carregando")) {
+                carregando("Carregando " + atual.nome.toLowerCase() + " · " + Math.round(valor * 100) + "%");
+            }
         });
 
         viewer.addEventListener("pointerdown", function (event) {
@@ -1717,22 +1959,30 @@
             esperando = true;
             requestAnimationFrame(function () {
                 esperando = false;
-                var chave = pegar(event);
+                if (viewer.classList.contains("is-carregando")) return;
+                var marca = event.target.closest && event.target.closest(".marca3d");
+                var chave = marca ? marca.getAttribute("data-marca") : pegar(event);
                 viewer.classList.toggle("is-pointing", !!chave);
                 if (!chave) {
                     hover.hidden = true;
                     return;
                 }
-                var caixa = viewer.getBoundingClientRect();
                 hover.textContent = (partes[chave] ? partes[chave].numero + " · " : "") + nomeDe(chave);
-                hover.style.left = (event.clientX - caixa.left + 14) + "px";
-                hover.style.top = (event.clientY - caixa.top + 12) + "px";
                 hover.hidden = false;
+                var base = hover.offsetParent.getBoundingClientRect();
+                var tela = viewer.getBoundingClientRect();
+                var x = event.clientX - base.left + 14;
+                var y = event.clientY - base.top + 12;
+                if (event.clientX + 14 + hover.offsetWidth > tela.right - 8) x = event.clientX - base.left - 14 - hover.offsetWidth;
+                if (event.clientY + 12 + hover.offsetHeight > tela.bottom - 8) y = event.clientY - base.top - 12 - hover.offsetHeight;
+                hover.style.left = Math.max(tela.left - base.left + 8, x) + "px";
+                hover.style.top = Math.max(tela.top - base.top + 8, y) + "px";
             });
         });
         viewer.addEventListener("pointerleave", function () {
             if (hover) hover.hidden = true;
         });
+        window.addEventListener("resize", espalharMarcadores, { passive: true });
 
         function alternar(botao, ligado) {
             if (botao) botao.setAttribute("aria-pressed", ligado ? "true" : "false");
@@ -1749,7 +1999,7 @@
             btnInside.addEventListener("click", function () {
                 definirPorDentro(!porDentro);
                 if (status && porDentro) {
-                    status.textContent = "Por dentro: o corte tira a parede da frente. Arraste para olhar ao redor e toque a valva, o músculo ou o núcleo.";
+                    status.textContent = "Por dentro: o corte tira a parede da frente. Arraste para olhar ao redor e toque o que ficou à mostra.";
                 } else if (status) {
                     status.textContent = "Vista de fora. Por dentro abre o órgão de novo.";
                 }
@@ -1789,9 +2039,15 @@
             });
         }
         viewer.addEventListener("camera-change", function () {
-            if (orgaoMeio || aoMeio) return;
-            if (eixoCorte !== "olhar" || !porDentro) return;
-            if (!aoMeio && !orgaoMeio && cortePreso && selecionado && partes[selecionado]) {
+            espalharMarcadores();
+            /* O plano de corte vive no espaço do mundo, e o model-viewer arrasta o
+               modelo quando o alvo da câmera anda: sem refazer, a fatia escorrega. */
+            if (orgaoMeio || aoMeio || eixoCorte !== "olhar") {
+                aplicarCorte();
+                return;
+            }
+            if (!porDentro) return;
+            if (cortePreso && selecionado && partes[selecionado]) {
                 profundidade = profundidadeNoPonto(partes[selecionado].centro, normalLocal());
                 if (controleCorte) {
                     controleCorte.value = String(Math.round(profundidade * 100));
@@ -1799,7 +2055,6 @@
                 }
             }
             aplicarCorte();
-            if (orgaoMeio) atualizarMarcadores();
         });
         if (btnIsolar) {
             btnIsolar.addEventListener("click", function () {
@@ -1815,8 +2070,8 @@
                 }
                 isolar = !isolar;
                 alternar(btnIsolar, isolar);
-                if (isolar && !selecionado && status) status.textContent = "Escolha uma estrutura para isolar. Depois, Ao meio corta essa peça pela metade.";
-                else if (isolar && status) status.textContent = nomeDe(selecionado) + " isolada. Ao meio abre essa peça como uma laranja.";
+                if (isolar && !selecionado && status) status.textContent = "Escolha uma estrutura para isolar. Depois, Peça ao meio corta essa peça pela metade.";
+                else if (isolar && status) status.textContent = nomeDe(selecionado) + " isolada. Peça ao meio abre essa peça como uma laranja.";
                 pintar();
                 if (porDentro) aplicarCorte();
             });

@@ -794,9 +794,8 @@ footer {
 
 .organ-picker {
     display: flex;
+    flex-wrap: wrap;
     gap: 0.45rem;
-    overflow-x: auto;
-    padding-bottom: 0.4rem;
     margin-top: 1rem;
 }
 .organ-picker button {
@@ -825,12 +824,32 @@ footer {
 .stage-view,
 .stage-copy { min-width: 0; }
 model-viewer {
+    display: block;
     width: 100%;
     height: min(68vh, 560px);
     background:
         radial-gradient(circle at 50% 42%, #4a3b32 0%, #1a1411 68%);
-    border-radius: 24px;
+    border-radius: 24px 24px 0 0;
     --progress-bar-color: #e7b2a6;
+    transition: filter 0.25s ease;
+}
+model-viewer.is-carregando { filter: brightness(0.55) saturate(0.6); }
+model-viewer.is-carregando .marca3d { visibility: hidden; }
+.stage-loading {
+    position: absolute;
+    top: 1rem;
+    left: 50%;
+    z-index: 3;
+    margin: 0;
+    padding: 0.35rem 0.85rem;
+    border-radius: 999px;
+    background: rgba(246, 239, 228, 0.94);
+    color: var(--ink);
+    font-size: 0.9rem;
+    white-space: nowrap;
+    transform: translateX(-50%);
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.3);
+    pointer-events: none;
 }
 .stage-status {
     margin: 0.45rem 0 0;
@@ -914,26 +933,23 @@ model-viewer {
 
 .stage-view { position: relative; }
 .stage-tools {
-    position: absolute;
-    top: 0.8rem;
-    left: 0.8rem;
-    right: 0.8rem;
     display: flex;
     flex-wrap: wrap;
     gap: 0.4rem;
-    pointer-events: none;
+    padding: 0.65rem 0.8rem 0.8rem;
+    border-top: 1px solid rgba(246, 239, 228, 0.08);
+    border-radius: 0 0 24px 24px;
+    background: #1a1411;
 }
 .stage-tools button {
-    pointer-events: auto;
     border: 1px solid rgba(246, 239, 228, 0.32);
-    background: rgba(23, 19, 17, 0.66);
+    background: rgba(246, 239, 228, 0.06);
     color: var(--cream);
     border-radius: 999px;
     padding: 0.4rem 0.85rem;
     font: inherit;
     font-size: 0.9rem;
     cursor: pointer;
-    backdrop-filter: blur(6px);
 }
 .stage-tools button:hover:not(:disabled) { border-color: var(--cream); }
 .stage-tools button[aria-pressed="true"] {
@@ -1036,8 +1052,14 @@ model-viewer.is-pointing { cursor: pointer; }
     font: 700 0.72rem/1 "Source Sans 3", "Segoe UI", sans-serif;
     box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
     cursor: pointer;
+    transition: opacity 0.2s ease, visibility 0.2s ease, transform 0.15s ease;
 }
+.marca3d:not([data-visible]) { opacity: 0.55; }
+.marca3d:hover { opacity: 1; transform: scale(1.12); border-color: #9d2c1f; }
+.marca3d:focus-visible { outline: 2px solid #e7b2a6; outline-offset: 2px; }
+.marca3d.is-junto { opacity: 0; visibility: hidden; }
 .marca3d.is-on {
+    opacity: 1;
     width: 1.9rem;
     height: 1.9rem;
     border-color: #f6efe4;
@@ -1435,12 +1457,19 @@ caption {
     .stage3d { grid-template-columns: 1fr; }
     .how3d { grid-template-columns: 1fr; }
     model-viewer { height: 62vh; height: min(62svh, 560px); min-height: 260px; }
-    .stage-tools {
-        position: static;
-        margin-top: 0.55rem;
-        pointer-events: auto;
+    .stage-tools { justify-content: center; gap: 0.35rem; padding: 0.6rem 0.6rem 0.7rem; }
+    .stage-tools button { min-height: 44px; padding: 0.4rem 0.75rem; }
+    .organ-picker {
+        flex-wrap: nowrap;
+        overflow-x: auto;
+        padding: 0 1.4rem 0.2rem 0;
+        scroll-snap-type: x proximity;
+        scrollbar-width: none;
+        -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 2.2rem), transparent);
+        mask-image: linear-gradient(90deg, #000 calc(100% - 2.2rem), transparent);
     }
-    .stage-tools button { min-height: 44px; flex: 1 1 8.2rem; }
+    .organ-picker::-webkit-scrollbar { display: none; }
+    .organ-picker button { scroll-snap-align: start; }
     .paths { grid-template-columns: 1fr 1fr; }
     .year-picker { grid-template-columns: repeat(3, 1fr); }
     .year-cols { grid-template-columns: 1fr; }
@@ -1481,7 +1510,8 @@ caption {
     .spec-tools input,
     .search input { width: 100%; }
     .year-picker { grid-template-columns: 1fr 1fr; }
-    model-viewer { height: 54vh; height: min(54svh, 420px); min-height: 240px; border-radius: 18px; }
+    model-viewer { height: 54vh; height: min(54svh, 420px); min-height: 240px; border-radius: 18px 18px 0 0; }
+    .stage-tools { border-radius: 0 0 18px 18px; }
     .topbar {
         padding-left: max(0.8rem, env(safe-area-inset-left));
         padding-right: max(0.8rem, env(safe-area-inset-right));
