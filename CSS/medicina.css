@@ -184,6 +184,27 @@ h1 {
 
 .btn.ghost:hover { background: var(--soft); color: var(--pine-deep); }
 
+.btn.ita {
+    background: #14324f;
+    border-color: #14324f;
+    color: #f3f6fb;
+}
+
+.btn.ita:hover { background: #0c2236; color: white; }
+
+.studio .btn.ita {
+    background: #d7e6f2;
+    border-color: #d7e6f2;
+    color: #0c2236;
+}
+
+.studio .btn.ita:hover { background: white; color: #0c2236; }
+
+.path.ita {
+    border-color: #14324f;
+    background: linear-gradient(180deg, #f4f7fb 0%, var(--card) 48%);
+}
+
 .btn:disabled { opacity: 0.55; cursor: default; }
 
 .paths {
@@ -220,6 +241,8 @@ h1 {
     color: inherit;
     transform: translateY(-2px);
 }
+
+.path.ita:hover { border-color: #14324f; }
 
 .topics { display: grid; gap: 0.65rem; margin-top: 1.2rem; }
 
